@@ -22,30 +22,39 @@ $layout = "$app\layouts\$name.json"
 function Get-Nodes($node) { $node; foreach ($c in @($node.children)) { if ($null -ne $c) { Get-Nodes $c } } }
 $tree = [IO.File]::ReadAllText($layout) | ConvertFrom-Json
 $nodes = @(Get-Nodes $tree)
-if (-not ($nodes | Where-Object id -eq 'usage')) {
-    $stack = $nodes | Where-Object id -eq 'panel-body' | Select-Object -First 1
-    if (-not $stack) { throw "panel-body stack not found in $layout" }
-    $stack.children = @($stack.children) + [pscustomobject]@{ id = 'usage'; type = 'block'; content = @{ mod = $mod } }
+# Usage is its own block beside the panel, like Repos: the panel-body stack is remembered per space, Usage stays across spaces.
+$row = $nodes | Where-Object { @($_.children).id -contains 'panel' } | Select-Object -First 1
+if (-not $row) { throw "panel not found in $layout" }
+if (-not (@($row.children).id -contains 'usage')) {
+    # Older installs put Usage inside panel-body: take it out.
+    foreach ($n in $nodes) {
+        if (-not $n.children) { continue }
+        $n.children = @($n.children | Where-Object id -ne 'usage')
+        if ($n.active -eq 'usage') { $n.active = $n.children[0].id }
+    }
+    $kids = [Collections.ArrayList]@($row.children)
+    $kids.Insert($kids.IndexOf(($kids | Where-Object id -eq 'panel')) + 1, [pscustomobject]@{ id = 'usage'; type = 'block'; content = @{ mod = $mod }; size = @{ px = 368 } })
+    $row.children = @($kids)
     [IO.File]::WriteAllText($layout, ($tree | ConvertTo-Json -Depth 100))
 }
 
 & $herdr check $dir | Out-Host
 if ($LASTEXITCODE) { throw "herdr-app check $mod failed" }
 
-# tabs-git: a Usage button after Changes, and "usage" among the panels it remembers per space.
+# tabs-git: a Usage button after Changes that toggles the usage block, as Repos does.
 $main = "$app\mods\tabs-git\main.js"
 if (-not (Test-Path $main)) { Write-Warning "no tabs-git mod: run herdr-git's install.ps1, then this again, for the Usage button"; return }
 $js = [IO.File]::ReadAllText($main)
-if ($js.Contains('panelButton("usage"')) { return }
-$patch = @{
-    'const enabled = shared("workspace.panels") ?? ["files", "changes"];' = 'const enabled = (shared("workspace.panels") ?? ["files", "changes"]).concat(find(root, "usage") ? ["usage"] : []);'
-    '.when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))' = '.when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-      .when(enabled.includes("usage"), el => el.child(panelButton("usage", "Usage", "mods/agent-usage/usage.svg")))'
-}
-foreach ($anchor in $patch.Keys) {
-    if (-not $js.Contains($anchor)) { throw "tabs-git main.js changed: anchor not found in $main`n$anchor" }
-    $js = $js.Replace($anchor, $patch[$anchor])
-}
+if ($js.Contains('"panel-usage"')) { return }
+# Take out an older install's patch, which made Usage one of the per-space panels.
+$js = $js.Replace('const enabled = (shared("workspace.panels") ?? ["files", "changes"]).concat(find(root, "usage") ? ["usage"] : []);', 'const enabled = shared("workspace.panels") ?? ["files", "changes"];')
+$js = $js.Replace("`n" + '      .when(enabled.includes("usage"), el => el.child(panelButton("usage", "Usage", "mods/agent-usage/usage.svg")))', '')
+$anchor = '.when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))'
+if (-not $js.Contains($anchor)) { throw "tabs-git main.js changed: anchor not found in $main`n$anchor" }
+$js = $js.Replace($anchor, $anchor + "`n" + '      .when(Boolean(find(root, "usage")), el => el.child((on => h_flex().id("panel-usage").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+        .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
+        .hover(s => s.bg(t.hover)).on_mouse_down("left", stop).on_click(() => run("layout.toggle", { id: "usage" }))
+        .child(svg("mods/agent-usage/usage.svg").size(14)).child("Usage"))(!find(root, "usage").hidden)))')
 [IO.File]::WriteAllText($main, $js)
 & $herdr check "$app\mods\tabs-git" | Out-Host
 if ($LASTEXITCODE) { throw 'herdr-app check tabs-git failed' }
