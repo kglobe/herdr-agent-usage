@@ -22,8 +22,21 @@ test("accounts: claude cache and codex limits become rows; a passed reset rolls 
   assert.deepEqual(list[1].rows, [{ key: "5h", pct: 91, resets: NOW + 600000 }, { key: "7d", pct: 42, resets: null }]);
 });
 
+test("accounts: each agy model group is one account, 5h before 7d", () => {
+  const list = accounts({ agy: { at: NOW, who: "g@x", usage: { command: { data: { groups: [
+    { name: "Gemini Models", buckets: [
+      { window: "weekly", remaining_fraction: 0.89, reset_time: "2026-12-26T22:00:00Z" },
+      { window: "5h", remaining_fraction: 0.25, reset_time: "2026-12-21T03:00:00Z" }] },
+    { name: "Claude and GPT models", buckets: [{ window: "weekly", remaining_fraction: 1 }, { window: "5h", remaining_fraction: 1 }] },
+    { name: "Empty", buckets: [] }] } } } } }, NOW);
+  assert.deepEqual(list.map((a) => [a.id, a.plan]), [
+    ["agy/Gemini Models", "Gemini Models"], ["agy/Claude and GPT models", "Claude and GPT models"]]);
+  assert.deepEqual(list[0].rows.map((r) => [r.key, Math.round(r.pct), r.resets]), [["5h", 75, NOW + H], ["7d", 11, Date.parse("2026-12-26T22:00:00Z")]]);
+  assert.deepEqual(list[1].rows, [{ key: "5h", pct: 0, resets: null }, { key: "7d", pct: 0, resets: null }]);
+});
+
 test("accounts: missing or broken data gives no account", () => {
-  assert.deepEqual(accounts({ claude: { at: null, usage: null }, codex: { plan: "plus" } }, NOW), []);
+  assert.deepEqual(accounts({ claude: { at: null, usage: null }, codex: { plan: "plus" }, agy: { usage: { status: "ERROR" } } }, NOW), []);
   assert.deepEqual(accounts(null, NOW), []);
 });
 
@@ -67,4 +80,5 @@ test("COLLECT reads a fake home's codex rollout and auth", () => {
   const out = JSON.parse(execFileSync("node", ["-e", COLLECT], { env: { ...process.env, HOME: home, TMPDIR: home } }));
   assert.deepEqual(out.codex, { at: Date.parse("2026-12-21T01:00:00Z"), limits, plan: "plus", who: "w@x" });
   assert.equal(out.claude.usage, null);
+  assert.equal(out.agy.usage, null);
 });

@@ -1,6 +1,6 @@
 # herdr-agent-usage
 
-herdr-app 的 Usage 側面板，跟 Files、Changes 放在同一排。顯示 Claude Code 和 Codex 的 5 小時額度、每週額度各剩多少，還有多久重設。
+herdr-app 的 Usage 側面板，跟 Files、Changes 放在同一排。顯示 Claude Code、Codex、agy 的 5 小時額度、每週額度各剩多少，還有多久重設。agy 的 Gemini 和 Claude／GPT 兩組額度分開算，各一張卡。
 
 ## 資料從哪來
 
@@ -10,15 +10,14 @@ herdr-app 的 Usage 側面板，跟 Files、Changes 放在同一排。顯示 Cla
 |---|---|---|
 | Claude | `/tmp/claude/statusline-usage-cache.json`，由 my-skills 的 `claude_statusline/statusline.py` 寫入 | `~/.claude/.credentials.json`、`~/.claude.json` |
 | Codex | `~/.codex/sessions/` 最新 rollout 裡最後一筆 `rate_limits` | `~/.codex/auth.json` 的 id_token |
+| agy | `/tmp/agy/statusline-usage-cache.json`，由 my-skills 的 `agy_statusline/statusline.py` 跑 `agy usage --json` 寫入 | `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` |
 
-這兩個檔只在 Claude Code 或 Codex 開著的時候才會更新。超過 30 分鐘沒更新的帳號會變灰，標示 `stale`。重設時間已經過了的視窗，用量直接當作 0。
+這些檔只在對應的 agent 開著的時候才會更新。超過 30 分鐘沒更新的帳號會變灰，標示 `stale`。重設時間已經過了的視窗，用量直接當作 0。
 
 ## 怎麼看
 
 - 數字是剩下的百分比。剩 50% 以上是綠色，20% 到 50% 黃色，低於 20% 紅色。顏色取主題的 `ansi2`、`ansi3`、`ansi1`，換主題會跟著變。
 - 用量在 30 分鐘內持續往上，而且照這個速度會在重設之前用完，就會出現 `⚠ empty in ~Nm`。速度是面板開著時自己記錄的，所以剛開面板要等幾分鐘才算得出來。
-- 右上角 `Open panes` 只列出現在有開著的 agent，`All` 列出全部。
-
 ## 安裝
 
 在 WSL 跑（要 pwsh 7）：

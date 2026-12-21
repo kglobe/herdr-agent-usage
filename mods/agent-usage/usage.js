@@ -39,6 +39,10 @@ search: for (const y of dirs(sessions)) for (const m of dirs(path.join(sessions,
 let claims = null;
 try { claims = JSON.parse(Buffer.from(json(path.join(home, ".codex", "auth.json")).tokens.id_token.split(".")[1], "base64url").toString()); } catch {}
 out.codex = { ...codex, plan: claims?.["https://api.openai.com/auth"]?.chatgpt_plan_type ?? null, who: claims?.email ?? null };
+
+// agy: the \`agy usage --json\` output its statusLine script (my-skills agy_statusline) caches while agy runs.
+const agy = path.join(os.tmpdir(), "agy", "statusline-usage-cache.json");
+out.agy = { at: mtime(agy), usage: json(agy), who: json(path.join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token-unified"))?.id_token_email ?? null };
 process.stdout.write(JSON.stringify(out));
 `;
 
@@ -47,20 +51,28 @@ const label = (minutes) => (minutes % 1440 === 0 ? `${minutes / 1440}d` : `${Mat
 // A window whose reset time has passed has rolled over: nothing used yet, next reset unknown.
 const row = (key, pct, resets, now) => (resets != null && resets <= now ? { key, pct: 0, resets: null } : { key, pct: Math.max(0, Math.min(100, pct ?? 0)), resets });
 
-// COLLECT's output → one account per agent: { id, name, plan, who, source, at, rows: [{ key, pct, resets }] }. No data → no account.
+// COLLECT's output → one account per agent (agy: per model group): { id, name, plan, who, source, at, rows: [{ key, pct, resets }] }.
+// No data → no account.
 export function accounts(raw, now) {
   const list = [];
   const c = raw?.claude;
   if (c?.usage) {
     const rows = [["five_hour", "5h"], ["seven_day", "7d"]].filter(([k]) => c.usage[k])
       .map(([k, key]) => row(key, c.usage[k].utilization, c.usage[k].resets_at ? Date.parse(c.usage[k].resets_at) : null, now));
-    list.push({ id: "claude", name: "Claude", plan: c.plan, who: c.who, source: "statusLine cache", at: c.at, rows });
+    list.push({ id: "claude",name: "Claude", plan: c.plan, who: c.who, source: "statusLine cache", at: c.at, rows });
   }
   const x = raw?.codex;
   if (x?.limits) {
     const rows = [x.limits.primary, x.limits.secondary].filter(Boolean)
       .map((w) => row(label(w.window_minutes), w.used_percent, w.resets_at ? w.resets_at * 1000 : null, now));
-    list.push({ id: "codex", name: "Codex", plan: x.plan, who: x.who, source: "codex rollout", at: x.at, rows });
+    list.push({ id: "codex",name: "Codex", plan: x.plan, who: x.who, source: "codex rollout", at: x.at, rows });
+  }
+  const g = raw?.agy;
+  for (const group of g?.usage?.command?.data?.groups ?? []) {
+    const rows = (group.buckets ?? []).filter((b) => b.remaining_fraction != null)
+      .map((b) => row(b.window === "weekly" ? "7d" : b.window ?? b.id, (1 - b.remaining_fraction) * 100, b.reset_time ? Date.parse(b.reset_time) : null, now))
+      .sort((a, b) => a.key.localeCompare(b.key));
+    if (rows.length) list.push({ id: `agy/${group.name}`,name: "Antigravity", plan: group.name, who: g.who, source: "agy statusLine cache", at: g.at, rows });
   }
   return list;
 }

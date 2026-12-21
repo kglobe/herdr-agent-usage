@@ -2,7 +2,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, theme, exec, checking, appHome, readTextFile } from "herdr";
+import { theme, exec, checking, appHome, readTextFile } from "herdr";
 import { COLLECT, accounts, track, emptyIn, duration, tone } from "./usage.js";
 
 const EVERY = 15000;
@@ -16,7 +16,6 @@ export default class AgentUsage extends View {
   init(_props, cx) {
     this.list = [];
     this.samples = {}; // "claude/5h" → [{ t, pct }]
-    this.open = false; // false: All, true: only agents with an open pane
     if (checking()) return;
     this.load(cx);
     cx.timer.every(EVERY, (cx) => this.load(cx));
@@ -68,24 +67,16 @@ export default class AgentUsage extends View {
 
   render(_cx) {
     const t = theme(), now = Date.now();
-    const running = agents().map((a) => a.app ?? "");
-    const shown = this.open ? this.list.filter((a) => running.some((app) => app.includes(a.id))) : this.list;
-    const seg = (on, label, open) => div().id(`au-${label}`).px(6).h(20).flex().items_center().rounded(5).cursor_pointer()
-      .text_size(11.5).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => { this.open = open; cx.notify(); }).child(label);
     return v_flex().id("agent-usage").size_full().min_h(0).bg(t.chrome ?? t.background).text_color(t.foreground).text_size(12.5)
       .child(h_flex().flex_none().px(12).h(44).gap(6).items_center().border_b(1).border_color(t.border)
         .child(div().flex_none().text_size(14).font_semibold().child("Agent Usage"))
         .child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).border(1).border_color(t.border).text_size(11).text_color(t.muted)
-          .child(`${this.list.length} accounts`))
-        .child(div().flex_1())
-        .child(h_flex().flex_none().p(2).gap(2).rounded(7).border(1).border_color(t.border)
-          .child(seg(this.open, "Open panes", true)).child(seg(!this.open, "All", false))))
+          .child(`${this.list.length} accounts`)))
       .child(v_flex().id("au-list").flex_1().min_h(0).overflow_y_scrollbar()
         .when(Boolean(this.error), (el) => el.child(div().p(14).text_color(t.blocked).child(this.error)))
-        .when(!shown.length && !this.error, (el) => el.child(div().p(14).text_color(t.dim)
-          .child(this.open ? "沒有開著的 Claude 或 Codex。" : this.updated ? "還沒有用量紀錄：開一次 Claude Code 或 Codex 就會有。" : "讀取中…")))
-        .children(shown.map((a) => this.account(t, a, now))))
+        .when(!this.list.length && !this.error, (el) => el.child(div().p(14).text_color(t.dim)
+          .child(this.updated ? "還沒有用量紀錄：開一次 Claude Code、Codex 或 agy 就會有。" : "讀取中…")))
+        .children(this.list.map((a) => this.account(t, a, now))))
       .child(h_flex().flex_none().px(14).h(40).items_center().border_t(1).border_color(t.border)
         .child(div().flex_1().text_size(11.5).text_color(t.dim).child(this.updated ? `Updated ${clock(this.updated)} · every ${EVERY / 1000}s` : ""))
         .child(div().id("au-refresh").px(10).h(26).flex().items_center().rounded(6).border(1).border_color(t.border).cursor_pointer()
