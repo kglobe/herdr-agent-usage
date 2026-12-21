@@ -1,0 +1,38 @@
+# herdr-agent-usage
+
+herdr-app 的 Usage 側面板，跟 Files、Changes 放在同一排。顯示 Claude Code 和 Codex 的 5 小時額度、每週額度各剩多少，還有多久重設。
+
+## 資料從哪來
+
+面板每 15 秒在 agent 跑的那台機器（Repos 面板 `home.json` 的 `machine`，沒設就是 Windows 本機）跑一次 `node`，只讀本機檔案，不連網路。
+
+| Agent | 讀哪個檔 | 方案、帳號 |
+|---|---|---|
+| Claude | `/tmp/claude/statusline-usage-cache.json`，由 my-skills 的 `claude_statusline/statusline.py` 寫入 | `~/.claude/.credentials.json`、`~/.claude.json` |
+| Codex | `~/.codex/sessions/` 最新 rollout 裡最後一筆 `rate_limits` | `~/.codex/auth.json` 的 id_token |
+
+這兩個檔只在 Claude Code 或 Codex 開著的時候才會更新。超過 30 分鐘沒更新的帳號會變灰，標示 `stale`。重設時間已經過了的視窗，用量直接當作 0。
+
+## 怎麼看
+
+- 數字是剩下的百分比。剩 50% 以上是綠色，20% 到 50% 黃色，低於 20% 紅色。顏色取主題的 `ansi2`、`ansi3`、`ansi1`，換主題會跟著變。
+- 用量在 30 分鐘內持續往上，而且照這個速度會在重設之前用完，就會出現 `⚠ empty in ~Nm`。速度是面板開著時自己記錄的，所以剛開面板要等幾分鐘才算得出來。
+- 右上角 `Open panes` 只列出現在有開著的 agent，`All` 列出全部。
+
+## 安裝
+
+在 WSL 跑（要 pwsh 7）：
+
+```bash
+pwsh.exe -NoProfile -File 'W:\GitHub\herdr-agent-usage\install.ps1'
+```
+
+它會把 mod 複製到 `~/.config/herdr-app/mods/agent-usage`，在目前 layout 的 `panel-body` 加一個 `usage` 區塊，再到 tabs-git 的 Changes 後面加一顆 Usage 按鈕。
+
+herdr-git 的 `install.ps1` 每次都會重建 tabs-git，跑完它之後要再跑一次這支，Usage 按鈕才會回來。
+
+## 測試
+
+```bash
+npm test
+```
