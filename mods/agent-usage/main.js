@@ -3,7 +3,7 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, checking, appHome, readTextFile } from "herdr";
-import { COLLECT, accounts, track, emptyIn, duration, tone } from "./usage.js";
+import { COLLECT, LIVE, accounts, track, emptyIn, duration, tone } from "./usage.js";
 
 const EVERY = 15000;
 const STALE = 30 * 60000; // a record this old is shown dimmed: no session has refreshed it
@@ -24,12 +24,18 @@ export default class AgentUsage extends View {
     cx.timer.every(EVERY, (cx) => this.load(cx));
   }
 
-  load(cx) {
+  // live (the Refresh button): ask agy and Codex now, instead of waiting for a running session to write their records.
+  load(cx, live = false) {
     if (this.loading) return;
     this.loading = true;
     cx.spawn(async (cx) => {
       try {
         const m = await machine();
+        let failed = "";
+        if (live) {
+          const l = await exec("node", ["-e", LIVE], { ...(m ? { on: m } : {}), timeout: 30000 });
+          failed = l.code === 0 ? l.stdout.trim() : (l.stderr || l.stdout).split("\n")[0] || `node exited ${l.code}`;
+        }
         const r = await exec("node", ["-e", COLLECT], { ...(m ? { on: m } : {}), timeout: 10000 });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).split("\n")[0] || `node exited ${r.code}`);
         const now = Date.now();
@@ -39,7 +45,7 @@ export default class AgentUsage extends View {
           this.samples[k] = track(this.samples[k] ?? [], w.pct, now);
         }
         this.updated = now;
-        this.error = null;
+        this.error = failed ? `Refresh: ${failed}` : null;
       } catch (e) { this.error = String(e?.message ?? e); }
       finally { this.loading = false; cx.notify(); }
     });
@@ -86,6 +92,6 @@ export default class AgentUsage extends View {
       .child(h_flex().flex_none().px(14).h(40).items_center().border_t(1).border_color(t.border)
         .child(div().flex_1().text_size(11.5).text_color(t.dim).child(this.updated ? `Updated ${clock(this.updated)}` : ""))
         .child(div().id("au-refresh").px(10).h(26).flex().items_center().rounded(6).border(1).border_color(t.border).cursor_pointer()
-          .text_size(12).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.load(cx)).child(this.loading ? "…" : "Refresh")));
+          .text_size(12).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.load(cx, true)).child(this.loading ? "…" : "Refresh")));
   }
 }

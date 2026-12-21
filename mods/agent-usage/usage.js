@@ -36,6 +36,9 @@ search: for (const y of dirs(sessions)) for (const m of dirs(path.join(sessions,
     }
   }
 }
+// Codex: or what LIVE last asked app-server, if newer than any rollout.
+const live = json(path.join(os.tmpdir(), "codex", "usage-cache.json"));
+if (live?.limits && !(codex?.at > live.at)) codex = live;
 let claims = null;
 try { claims = JSON.parse(Buffer.from(json(path.join(home, ".codex", "auth.json")).tokens.id_token.split(".")[1], "base64url").toString()); } catch {}
 out.codex = { ...codex, plan: claims?.["https://api.openai.com/auth"]?.chatgpt_plan_type ?? null, who: claims?.email ?? null };
@@ -44,6 +47,60 @@ out.codex = { ...codex, plan: claims?.["https://api.openai.com/auth"]?.chatgpt_p
 const agy = path.join(os.tmpdir(), "agy", "statusline-usage-cache.json");
 out.agy = { at: mtime(agy), usage: json(agy), who: json(path.join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token-unified"))?.id_token_email ?? null };
 process.stdout.write(JSON.stringify(out));
+`;
+
+// Runs as `node -e LIVE` on Refresh, before COLLECT: asks agy and Codex for their limits now (network, ~8s)
+// and writes them where COLLECT reads. Prints what failed, nothing when all went well.
+export const LIVE = `
+const fs = require("fs"), path = require("path"), os = require("os"), { spawn, execFile } = require("child_process");
+const save = (dir, name, text) => {
+  const d = path.join(os.tmpdir(), dir), f = path.join(d, name);
+  fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(f + ".tmp", text); fs.renameSync(f + ".tmp", f);
+};
+const fail = [];
+const agy = new Promise((done) => execFile("agy", ["usage", "--json"], { timeout: 20000 }, (e, out) => {
+  try {
+    if (e) throw e;
+    const s = JSON.parse(out).status;
+    if (s !== "SUCCESS") throw new Error("status " + s);
+    save("agy", "statusline-usage-cache.json", out);
+  } catch (e) { fail.push("agy: " + String(e.message).split("\\n")[0]); }
+  done();
+}));
+const codex = new Promise((done) => {
+  const p = spawn("codex", ["app-server"], { stdio: ["pipe", "pipe", "ignore"] });
+  let over = false, buf = "";
+  const stop = (err) => {
+    if (over) return;
+    over = true; clearTimeout(timer); p.kill();
+    if (err) fail.push("codex: " + err);
+    done();
+  };
+  const timer = setTimeout(() => stop("app-server timed out"), 20000);
+  p.on("error", (e) => stop(e.message));
+  p.on("close", () => stop("app-server exited"));
+  p.stdin.on("error", () => {});
+  const w = (x) => x && { used_percent: x.usedPercent, window_minutes: x.windowDurationMins, resets_at: x.resetsAt };
+  p.stdout.on("data", (d) => {
+    const lines = (buf + d).split("\\n");
+    buf = lines.pop();
+    for (const l of lines) {
+      let m;
+      try { m = JSON.parse(l); } catch { continue; }
+      if (m.id !== 2) continue;
+      const rl = m.result?.rateLimits;
+      if (!rl) return stop(m.error?.message ?? "no rateLimits");
+      save("codex", "usage-cache.json", JSON.stringify({ at: Date.now(), limits: { primary: w(rl.primary), secondary: w(rl.secondary) } }));
+      return stop();
+    }
+  });
+  p.stdin.write([
+    { id: 1, method: "initialize", params: { clientInfo: { name: "herdr-agent-usage", version: "0" } } },
+    { method: "initialized" },
+    { id: 2, method: "account/rateLimits/read" },
+  ].map((m) => JSON.stringify({ jsonrpc: "2.0", ...m }) + "\\n").join(""));
+});
+Promise.all([agy, codex]).then(() => process.stdout.write(fail.join("; ")));
 `;
 
 const label = (minutes) => (minutes % 1440 === 0 ? `${minutes / 1440}d` : `${Math.round(minutes / 60)}h`);

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COLLECT, accounts, track, emptyIn, duration, tone } from "../mods/agent-usage/usage.js";
+import { COLLECT, LIVE, accounts, track, emptyIn, duration, tone } from "../mods/agent-usage/usage.js";
 
 const H = 3600000, NOW = Date.parse("2026-12-21T02:00:00Z");
 
@@ -82,4 +82,36 @@ test("COLLECT reads a fake home's codex rollout and auth", () => {
   assert.deepEqual(out.codex, { at: Date.parse("2026-12-21T01:00:00Z"), limits, plan: "plus", who: "w@x" });
   assert.equal(out.claude.usage, null);
   assert.equal(out.agy.usage, null);
+});
+
+// A fake home with stub agy and codex first on PATH; codex answers rateLimits/read like app-server does.
+const stubs = (agyOut, codexReply) => {
+  const home = mkdtempSync(join(tmpdir(), "au-")), bin = join(home, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "agy"), `#!/bin/sh\necho '${agyOut}'\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "codex"), `#!/bin/sh\nwhile read l; do case "$l" in *'"id":2'*) echo '${codexReply}';; esac; done\n`, { mode: 0o755 });
+  const env = { ...process.env, HOME: home, TMPDIR: home, PATH: `${bin}:${process.env.PATH}` };
+  return { home, env, live: () => execFileSync("node", ["-e", LIVE], { env }).toString() };
+};
+
+test("LIVE asks agy and codex, COLLECT then prefers the newer codex answer", () => {
+  const agy = JSON.stringify({ status: "SUCCESS", command: { data: { groups: [] } } });
+  const reply = JSON.stringify({ id: 2, result: { rateLimits: {
+    primary: { usedPercent: 7, windowDurationMins: 300, resetsAt: 1797842322 }, secondary: null } } });
+  const s = stubs(agy, reply);
+  const before = Date.now();
+  assert.equal(s.live(), "");
+  assert.equal(readFileSync(join(s.home, "agy/statusline-usage-cache.json"), "utf8").trim(), agy);
+  const out = JSON.parse(execFileSync("node", ["-e", COLLECT], { env: s.env }));
+  assert.deepEqual(out.codex.limits, { primary: { used_percent: 7, window_minutes: 300, resets_at: 1797842322 }, secondary: null });
+  assert.ok(out.codex.at >= before);
+  assert.equal(out.agy.usage.status, "SUCCESS");
+});
+
+test("LIVE reports what failed and leaves no cache", () => {
+  const s = stubs(JSON.stringify({ status: "ERROR" }), JSON.stringify({ id: 2, error: { message: "not logged in" } }));
+  assert.equal(s.live().split("; ").sort().join("; "), "agy: status ERROR; codex: not logged in");
+  const out = JSON.parse(execFileSync("node", ["-e", COLLECT], { env: s.env }));
+  assert.equal(out.agy.usage, null);
+  assert.equal(out.codex.limits, undefined);
 });
