@@ -14,7 +14,7 @@ herdr-app 的 Usage 側面板，跟 Repos、Progress 一樣是全域面板，切
 
 這些檔只在對應的 agent 開著的時候才會更新。超過 30 分鐘沒更新的帳號會變灰，標示 `stale`。重設時間已經過了的視窗，用量直接當作 0。
 
-按 Refresh 會連網路直接問一次（約 8 秒）：agy 跑 `agy usage --json` 寫進上面那個快取，Codex 開 `codex app-server` 問 `account/rateLimits/read`，寫進 `/tmp/codex/usage-cache.json`。Codex 取 rollout 跟這個快取裡比較新的那份。查失敗的會在面板上方列出來。Claude 沒有這種指令，還是要等 Claude Code 開著才會更新。
+按 Refresh 會連網路直接問一次（約 8 秒），面板開著時每 15 分鐘也會自己問一次，所以沒開 agent 也會更新：agy 跑 `agy usage --json` 寫進上面那個快取，Codex 開 `codex app-server` 問 `account/rateLimits/read`，寫進 `/tmp/codex/usage-cache.json`。Codex 取 rollout 跟這個快取裡比較新的那份。查失敗的會在面板上方列出來。Claude 沒有這種指令，還是要等 Claude Code 開著才會更新。
 
 ## 怎麼看
 

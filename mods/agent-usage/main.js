@@ -6,6 +6,7 @@ import { theme, exec, checking, appHome, readTextFile } from "herdr";
 import { COLLECT, LIVE, accounts, track, emptyIn, duration, tone } from "./usage.js";
 
 const EVERY = 15000;
+const LIVE_EVERY = 15 * 60000; // also ask agy and Codex themselves this often, so they update with no session open
 const STALE = 30 * 60000; // a record this old is shown dimmed: no session has refreshed it
 const QUIET = 5 * 60000; // younger records hide their "updated" line
 // home-repo's home.json "machine" (read each time): the agents and their files live there (WSL).
@@ -21,7 +22,7 @@ export default class AgentUsage extends View {
     this.samples = {}; // "claude/5h" → [{ t, pct }]
     if (checking()) return;
     this.load(cx);
-    cx.timer.every(EVERY, (cx) => this.load(cx));
+    cx.timer.every(EVERY, (cx) => this.load(cx, !(Date.now() - this.asked < LIVE_EVERY)));
   }
 
   // live (the Refresh button): ask agy and Codex now, instead of waiting for a running session to write their records.
@@ -33,6 +34,7 @@ export default class AgentUsage extends View {
         const m = await machine();
         let failed = "";
         if (live) {
+          this.asked = Date.now();
           const l = await exec("node", ["-e", LIVE], { ...(m ? { on: m } : {}), timeout: 30000 });
           failed = l.code === 0 ? l.stdout.trim() : (l.stderr || l.stdout).split("\n")[0] || `node exited ${l.code}`;
         }
