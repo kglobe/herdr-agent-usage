@@ -57,6 +57,7 @@ test("emptyIn: projects the burn rate, only before the reset", () => {
   assert.equal(emptyIn(s, NOW + 5 * 60000, NOW), null); // resets first
   assert.equal(emptyIn([s[1]], NOW + H, NOW), null); // one sample
   assert.equal(emptyIn([{ t: NOW - 10 * 60000, pct: 80 }, s[1]], NOW + H, NOW), null); // not climbing
+  assert.equal(emptyIn([{ t: NOW - 4 * 60000, pct: 4 }, { t: NOW, pct: 5 }], NOW + 100 * H, NOW), null); // a 1% step is rounding, not a rate
 });
 
 test("duration and tone", () => {

@@ -90,7 +90,8 @@ export function track(samples, pct, now) {
 // ms until 100% at the recent burn rate, only when that comes before the reset; else null.
 export function emptyIn(samples, resets, now) {
   const first = samples[0], last = samples[samples.length - 1];
-  if (!first || last.t - first.t < 2 * 60000 || last.pct <= first.pct) return null;
+  // Use comes in whole percents: a 1-point step is rounding, too coarse for a rate.
+  if (!first || last.t - first.t < 2 * 60000 || last.pct - first.pct < 2) return null;
   const eta = ((100 - last.pct) * (last.t - first.t)) / (last.pct - first.pct);
   return resets != null && now + eta >= resets ? null : eta;
 }
