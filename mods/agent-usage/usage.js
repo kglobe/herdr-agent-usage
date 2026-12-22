@@ -148,7 +148,8 @@ export function track(samples, pct, now) {
 export function emptyIn(samples, resets, now) {
   const first = samples[0], last = samples[samples.length - 1];
   // Use comes in whole percents: a 1-point step is rounding, too coarse for a rate.
-  if (!first || last.t - first.t < 2 * 60000 || last.pct - first.pct < 2) return null;
+  // Under 10 minutes a burst (a session just starting) reads as a pace that empties the window.
+  if (!first || last.t - first.t < 10 * 60000 || last.pct - first.pct < 2) return null;
   const eta = ((100 - last.pct) * (last.t - first.t)) / (last.pct - first.pct);
   return resets != null && now + eta >= resets ? null : eta;
 }

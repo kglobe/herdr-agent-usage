@@ -58,6 +58,7 @@ test("emptyIn: projects the burn rate, only before the reset", () => {
   assert.equal(emptyIn([s[1]], NOW + H, NOW), null); // one sample
   assert.equal(emptyIn([{ t: NOW - 10 * 60000, pct: 80 }, s[1]], NOW + H, NOW), null); // not climbing
   assert.equal(emptyIn([{ t: NOW - 4 * 60000, pct: 4 }, { t: NOW, pct: 5 }], NOW + 100 * H, NOW), null); // a 1% step is rounding, not a rate
+  assert.equal(emptyIn([{ t: NOW - 3 * 60000, pct: 2 }, { t: NOW, pct: 4 }], NOW + 5 * H, NOW), null); // a 3-minute burst is not a pace
 });
 
 test("duration and tone", () => {
