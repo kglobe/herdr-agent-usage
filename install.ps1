@@ -41,6 +41,13 @@ if (-not (@($row.children).id -contains 'usage')) {
 & $herdr check $dir | Out-Host
 if ($LASTEXITCODE) { throw "herdr-app check $mod failed" }
 
+$keys = "$app\keys.json"
+$k = [IO.File]::ReadAllText($keys) | ConvertFrom-Json
+if (-not $k.global.'ctrl-shift-u') {
+    $k.global | Add-Member 'ctrl-shift-u' 'layout.toggle:usage'
+    [IO.File]::WriteAllText($keys, ($k | ConvertTo-Json -Depth 100))
+}
+
 # tabs-git: a Usage button after Changes that toggles the usage block, as Repos does.
 $main = "$app\mods\tabs-git\main.js"
 if (-not (Test-Path $main)) { Write-Warning "no tabs-git mod: run herdr-git's install.ps1, then this again, for the Usage button"; return }

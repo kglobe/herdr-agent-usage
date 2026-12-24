@@ -29,7 +29,7 @@ herdr-app 的 Usage 側面板，跟 Repos、Progress 一樣是全域面板，切
 pwsh.exe -NoProfile -File 'W:\GitHub\herdr-agent-usage\install.ps1'
 ```
 
-它會把 mod 複製到 `~/.config/herdr-app/mods/agent-usage`，在目前 layout 的 `panel` 旁邊加一個獨立的 `usage` 區塊，再到 tabs-git 的 Changes 後面加一顆 Usage 按鈕，按了用 `layout.toggle` 開關。舊版裝在 `panel-body` 裡的 `usage` 會被搬出來，tabs-git 的舊 patch 也會換掉。
+它會把 mod 複製到 `~/.config/herdr-app/mods/agent-usage`，在目前 layout 的 `panel` 旁邊加一個獨立的 `usage` 區塊，再到 tabs-git 的 Changes 後面加一顆 Usage 按鈕，按了用 `layout.toggle` 開關。`keys.json` 還沒綁 `ctrl-shift-u` 的話，會綁成同一個開關。舊版裝在 `panel-body` 裡的 `usage` 會被搬出來，tabs-git 的舊 patch 也會換掉。
 
 herdr-git 的 `install.ps1` 每次都會重建 tabs-git，跑完它之後要再跑一次這支，Usage 按鈕才會回來。
 
